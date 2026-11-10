@@ -4,11 +4,22 @@ Stand: 4. November 2026. Dies ist ein **autorisiertes Hochschulprojekt im Modul 
 
 **Aktueller Schritt: 1. Hardwaremodell prüfen.** Die folgenden Schritte sind keine erledigten Ergebnisse. Jeder Schritt nennt die vorgesehenen Dateien, eine konkrete Implementierungsskizze, die benötigten Eingaben und eine Bedingung für den Übergang zum nächsten Schritt.
 
+Die Ergänzungen aus [PLAN-REVIEW.md](PLAN-REVIEW.md) sind in diesen Ablauf übernommen. Die Review-Datei dokumentiert die Begründungen und die synthetische Prüfung zum Signalvorzeichen.
+
+## Eigenständige Arbeit und Quellen
+
+Das [ältere Kursprojekt von Buck und Volz](https://github.com/bstnbuck/ChaCha20-CPA) stammt laut unserer Einordnung aus demselben Modul eines früheren Jahrgangs. Es dient als zitierte Vergleichsquelle. Messablauf, Angriffscode, Auswertung und Darstellung entwickeln wir eigenständig; dessen Notebook-Struktur, Parameter und Ergebnisse werden nicht als Vorlage übernommen.
+
+Unsere Arbeit beginnt mit der konkreten Firmware und eigenen Messungen: Zwischenwerte aus dem ChaCha-Rechenweg herleiten, Hardware-Leakage prüfen, Modelle und Kandidatenregeln begründen und auf neuen Daten validieren. Bekannte CPA-Verfahren und Ideen aus Papern werden zitiert. Die Eigenleistung besteht in der eigenen Implementierung und nachvollziehbaren experimentellen Untersuchung; daraus folgt kein Anspruch, die Angriffsmethode neu erfunden zu haben.
+
+Die vorhandene `firmware/mcu/simpleserial-chacha20/chacha20.c` nennt `shiffthq/chacha20` ausdrücklich als übernommenen Quellcode. Diesen Kryptographiekern als Fremdimplementierung kennzeichnen. Bei vorhandenen Projektdateien vor der Weiterverwendung die Herkunft prüfen und übernommene oder angepasste Bestandteile samt Quelle dokumentieren. Im Bericht verwendete Bibliotheken, Firmwarebasis, bekannte Methoden und eigene Beiträge benennen.
+
 ## Feste Annahmen
 
 - CW-Lite mit STM32F3 und derselben ChaCha20-Firmware, sofern eine Änderung ausdrücklich dokumentiert wird.
 - Ein während der Messreihe fester, unbekannter 256-Bit-Schlüssel. Der Laborschlüssel wird getrennt für die spätere Kontrolle gespeichert.
 - Erster Datenblock mit Counter `1`; pro Trace eine neue zufällige Nonce. Counter und Nonce sind öffentliche Eingaben und werden mit jedem Trace gespeichert. Die Nonce wird nicht nach Angriffserfolg ausgewählt.
+- Für den neuen Entwicklungspiloten fester 16-Byte-Klartext, zunächst 16 Nullbytes. Die frühen ChaCha-Zwischenwerte hängen nicht vom Klartext ab; diese Eingabewahl wird als Messbedingung dokumentiert.
 - **Hamming-Gewicht** als Modellfamilie. Exakter Zwischenwert, Breite und Zeitpunkt werden anhand der Firmware und Messdaten begründet.
 - Alte Daten und alte Skripte bleiben als historische Baseline erhalten. Neue Aufnahmen erhalten neue Dateinamen und Hashes.
 
@@ -54,6 +65,14 @@ Für die Angriffsberechnung bleibt der Testschlüssel außerhalb von `load_publi
 
 **Entscheidung:** Wir gehen erst zur Hardware-Kandidatensuche über, wenn mindestens ein plausibler früher und ein plausibler späterer Zielpunkt im Aufnahmefenster stehen. Andernfalls passen wir die Aufnahmelänge oder das Zielmodell vor einer neuen Messung an.
 
+### Früher Pilot und Gegenkontrollen
+
+Falls die alten Traces die benötigten Operationen nicht abdecken oder das feste-Counter-Szenario offenbleibt, bereits in diesem Schritt einen kleinen Piloten nach den Aufnahmebedingungen aus Schritt 4 durchführen. Dafür müssen mögliche Zieloperationen und Firmware bekannt sein; fertige Kandidatensuche und endgültige Modellwahl sind keine Voraussetzung. Erst anhand dieses Piloten Aufnahmefenster und Modell konkretisieren.
+
+Zusätzlich zu Takt und Trigger ADC-Verstärkung, mögliche Begrenzung der Messwerte und zeitliche Verschiebungen prüfen und speichern. Eine nötige Trace-Ausrichtung im Entwicklungsteil festlegen. Auch nach Timeouts muss die Zuordnung von Nonce, Klartext, Antwort und Trace stimmen.
+
+Im gleichen Fenster öffentliche Vergleichsmodelle wie `HW(Nonce-Byte)` und `HW(Nonce-Wort)` auswerten. Starke Korrelation kann von der Verarbeitung öffentlicher Eingaben stammen; sie belegt allein keinen Schlüsseltreffer. Zusätzlich Nonce-Zeilen mehrfach zufällig den falschen Traces zuordnen und dieselbe Kandidaten- und Samplesuche wiederholen. Das zeigt zufällige Höchstwerte der gesamten Suche. Da diese Kontrolle auch öffentliche Leakage zerstört, ersetzt sie weder Instruktionszuordnung noch Schlüsselprüfung.
+
 ## 2. Angriffscode für Kandidatenlisten vorbereiten
 
 Die vorhandene [rauschfreie Simulation](../Jupyter/user/cpa_simulated_rounds.py) als Rechenreferenz nutzen. Der neue Angriffscode soll pro Spalte **mehrere gemeinsame** `(K_oben,K_unten)`-Kandidaten samt Korrelation behalten. Die 32-Bit-Addition muss Überträge über Bytegrenzen, die Quarterround muss alle Rotationen exakt berücksichtigen. Gleichwertige Komplementkandidaten bleiben sichtbar.
@@ -70,6 +89,14 @@ Die vorhandene [rauschfreie Simulation](../Jupyter/user/cpa_simulated_rounds.py)
 
 **Entscheidung:** Wenn der wahre Wert bereits aus den Listen fällt, verbessern wir Modell oder Fenster und dokumentieren das als neue explorative Regel. Mehr Tracezahl allein wird nicht als Erklärung angenommen.
 
+### Signalvorzeichen, Modellbreite und Aufwand
+
+Die vorhandene Simulation setzt bei `recover_addend()` und der späteren Bewertung in `recover_d12()` positive Korrelation voraus. Die Review-Prüfung mit 512 Beobachtungen und Seeds 1, 2, 3 fand bei `recover_addend()` den richtigen Wert dreimal mit `+HW8`, aber keinmal mit `-HW8`. Für Hardware deshalb die Vorzeichenregel je Zielpunkt im Entwicklungspiloten begründen oder Beträge mit mehreren Kandidaten verwenden. Keine Vorzeichenentscheidung anhand des unabhängigen Validierungsschlüssels treffen; XOR-Komplemente bleiben bei Betragswertung gleichwertig.
+
+Die Simulation außerdem mit einem gemeinsamen HW32-Signal pro Zieloperation, umgekehrtem Vorzeichen und zusätzlichem Rauschen prüfen. Byte-HW darf als Teilmodell dienen, bekommt dabei aber keine vier getrennten idealen Messkanäle. Vollständige Wortkandidaten gemeinsam bewerten. Rotationen erhalten das gesamte Wort-HW, können jedoch die Bytezuordnung ändern.
+
+Überträge für jeden weitergereichten Byte-Präfix und jeden Trace getrennt führen. Vor der vollständigen diagonalen Suche Laufzeit und Speicherbedarf einer Eingangskombination messen und auf das Produkt der Listenlängen beziehen. Begrenzungen dokumentieren und im Entwicklungsteil prüfen, ob dabei der richtige Kandidat verloren geht.
+
 ## 3. Diagonale Angriffsstufe vorbereiten
 
 Für jede weitergereichte Kombination der sechs Wörter und für jeden Trace den Zustand **nach den vier vollständigen Spalten-Quarterrounds** berechnen. Die HW-Zwischenwerte der vier diagonalen Quarterrounds für die vier unbekannten Wörter aus Spalte 0 vorhersagen. Kandidaten für diese vier Zustandswörter kombinieren und die erste Spalten-Quarterround invertieren; nur konsistente Ergebnisse für Konstante und Counter weiterreichen.
@@ -81,6 +108,12 @@ Für jede weitergereichte Kombination der sechs Wörter und für jeden Trace den
 3. Die vier diagonalen Quarterrounds `(0,5,10,15)`, `(1,6,11,12)`, `(2,7,8,13)` und `(3,4,9,14)` verwenden jeweils eines dieser `U`-Wörter zusammen mit bekannten, nonceabhängigen Operanden. `diagonal_leakage(...)`, `recover_addend(...)` und `recover_d12(...)` in der Simulation zeigen mögliche mathematische HW-Ziele. Im Hardwarecode nur die Ziele übernehmen, deren **tatsächliche** Leakage und Sampleposition in Schritt 1 gestützt wurden.
 4. Kandidaten für `U0,U4,U8,U12` mit ihren Eingangskombinationen verknüpfen. `inverse_quarterround(...)` führt daraus zurück zur ersten Spalte des **Anfangszustands**; die Schlüsselwörter an den Positionen 4 und 8 sind K1 und K5. Die anderen rückgerechneten Wörter müssen `C0` und dem festen Counter entsprechen. Die Inversion vor dem Einsatz auf Hardwaredaten gegen direkte Quarterround-Rechnungen für mehrere Zufallszustände prüfen.
 5. Eine vollständige Kandidatenstruktur soll die Herkunft erhalten, beispielsweise `((K2,K6),(K3,K7),(K4,K8),(U0,U4,U8,U12),(K1,K5),scores)`. Wenn die Zahl zu groß wird, Kandidaten nach einer **vorher festgelegten** Regel begrenzen und die verworfenen Ränge dokumentieren. Ein „Treffer“ darf nicht aus dem bekannten Schlüssel für die günstigste Kombination herausgesucht werden.
+
+### Diagnose einzelner Stufen
+
+Im Entwicklungspiloten spätere Stufen bei Bedarf mit bekannten früheren Schlüsselwörtern prüfen, um falsche Eingangskandidaten von einem ungeeigneten Leakage-Modell zu unterscheiden. Solche Ergebnisse ausdrücklich als „mit bekannten Eingängen geprüft“ kennzeichnen. Die vollständige Angriffskette muss ihre Eingänge aus eigenen Kandidatenlisten gewinnen.
+
+Diese Unterscheidung ist auch beim Vergleich mit dem [tschechischen Paper, Abschnitt VII-B und Tabelle II](https://crypto.fit.cvut.cz/sites/default/files/publications/fulltexts/DSD_2025___ChaCha20.pdf) nötig: Auf STM32F3 wurden für zwei Schlüssel nur 1 beziehungsweise 0 von 24 frühen Schlüsselbytes wiedergewonnen. Der erfolgreiche Test der 16 Zustandsbytes der ersten Spalte nutzte korrekt vorgegebene frühere Schlüsselbytes. Er belegt die zweite Stufe unter bekannten Eingängen, keine vollständige unabhängige Schlüsselrekonstruktion.
 
 ### Konkrete Zustandsabhängigkeiten der diagonalen Runde
 
@@ -131,13 +164,13 @@ Wenn die Diagonale trotz korrekter früher Kandidaten scheitert, zuerst Zielwert
 
 **Ergebnis:** K1/K5-Kandidaten und ihre Abhängigkeit von den sechs früheren Wortkandidaten, zuerst in der Simulation. Mit alten Hardware-Traces nur explorative Machbarkeit prüfen. Das Skript soll ausgeben, wie viele vollständige Schlüsselhypothesen entstehen; keine implizite Annahme `2^6`.
 
-## 4. Neue Hardware-Messreihe mit festem Counter
+## 4. Aufnahmebedingungen für Pilot und neue Hardware-Messreihe
 
-Wenn die Zielzeitpunkte und Modelle feststehen: Aufnahme mit Counter `1`, zufälliger bekannter Nonce und einem festen Laborschlüssel. Firmware, Takte, Trigger, Samplezahl, Fehler, Dateinamen und SHA-256 protokollieren. Einen kleinen Piloten für Signal und Zeitfenster verwenden; die endgültige Tracezahl anhand der beobachteten Rangstabilität und verfügbaren Aufnahmezeit wählen. Die zwei alten NPZ-Dateien bleiben unangetastet.
+Der kleine Entwicklungspilot kann bereits während Schritt 1 stattfinden; die größere Messreihe folgt nach begründeter Modell- und Fensterwahl. Aufnahme mit Counter `1`, zufälliger bekannter Nonce und einem festen Laborschlüssel. Firmware, Takte, Trigger, Samplezahl, Fehler, Dateinamen und SHA-256 protokollieren. Einen kleinen Piloten für Signal und Zeitfenster verwenden; die endgültige Tracezahl anhand der beobachteten Rangstabilität und verfügbaren Aufnahmezeit wählen. Die zwei alten NPZ-Dateien bleiben unangetastet.
 
 **Umsetzung an unserem ChipWhisperer:**
 
-1. Die Setup- und Referenzprüfungen des vorhandenen Hardware-Notebooks wiederverwenden. Für den neuen Versuch eine eigene Aufnahmezelle oder `attack/capture_fixed_counter.py` anlegen. Der entscheidende Eingabeunterschied zur alten Zelle ist `ctr = 1` **bei jedem Trace**; `nonce = os.urandom(12)` bleibt zufällig und wird gespeichert. Der Schlüssel wird **einmal vor der Schleife** erzeugt und gesetzt.
+1. Die Setup- und Referenzprüfungen des vorhandenen Hardware-Notebooks wiederverwenden. Für den neuen Versuch eine eigene Aufnahmezelle oder `attack/capture_fixed_counter.py` anlegen. Der entscheidende Eingabeunterschied zur alten Zelle ist `ctr = 1` **bei jedem Trace**; `nonce = os.urandom(12)` bleibt zufällig und wird gespeichert. Der Schlüssel wird **einmal vor der Schleife** erzeugt und gesetzt. Für den Piloten bleibt der Klartext bei 16 Nullbytes. `ChaCha20XOR()` erhöht den lokalen Counter pro 64-Byte-Block; der 16-Byte-SimpleSerial-Aufruf übernimmt diesen erhöhten Wert nicht in den nächsten Aufruf. Deshalb jeden Trace ausdrücklich mit Counter `1` und neuer Nonce starten.
 2. Vor dem ersten Trace Firmware-Hash, Plattform `CWLITEARM`, Target- und ADC-Takt, `scope.adc.samples`, `scope.adc.offset` und Trigger prüfen. Die alte Messung verwendete 5.000 Samples; falls Schritt 1 zeigt, dass die diagonale Runde später liegt, die Aufnahmelänge bewusst erhöhen und die neue Länge in NPZ und Plan dokumentieren. Einen Zeitausschnitt nicht nachträglich als identisch mit den alten Samples bezeichnen.
 3. Pro Trace `ctrnonce`, Messvektor, Klartext und Chiffrat speichern. Die Firmware-Antwort gegen `pycryptodome` und die ChaCha-Simulation prüfen; bei Timeout, falscher Antwort oder fehlendem ACK den Fehler zählen und den Trace nicht als gültig übernehmen. Für den Piloten zunächst Zeitlage und Qualität prüfen, dann die Aufnahmebedingungen für die größere Reihe festhalten.
 4. Neue Dateinamen wie `attack/data/fixed_ctr1_pilot_YYYY-MM-DD.npz` und `attack/data/fixed_ctr1_run01_YYYY-MM-DD.npz` wählen; vor jedem Schreiben Existenz prüfen und nicht überschreiben. Schlüssel getrennt in einer lokalen, ignorierten Datei speichern. Die NPZ erhält dieselben Kernfelder `traces`, `ctrnonce`, `pt`, `ct` sowie Firmware-Hash, Takte, Samplezahl, Offset, UTC-Zeit und eine kurze Versuchskennung. Binärdaten und Schlüssel werden nicht ins Git-Repository aufgenommen.
@@ -152,7 +185,7 @@ Die festgelegten Regeln ohne Zugriff auf den Laborschlüssel ausführen. Für je
 **Umsetzung im Auswerteskript:**
 
 1. Eine Kommandozeile mit `--data`, `--config` und optionalem `--validation-key-file` vorsehen. `--config` enthält Firmware-Hash, Modellnamen, Fenster, Zahl der Kandidaten je Stufe und Traceaufteilung. Ohne die Schlüsseloption muss der gesamte Angriff laufen und die vollständigen Kandidatenlisten sowie einen Hash der Ausgabe speichern.
-2. Eine feste Aufteilung wie gerade/ungerade Traceindizes oder zwei getrennte Messreihen verwenden. Kandidaten und Zeitfenster ausschließlich mit dem Entwicklungsteil wählen; auf dem Testteil die **gleichen** Hypothesen und Fenster auswerten. Eine Regel, die nach Einsicht in den Testschlüssel geändert wird, ist wieder explorativ.
+2. Eine feste Aufteilung wie gerade/ungerade Traceindizes oder zwei getrennte Messreihen verwenden. Kandidaten, Zeitfenster, Vorzeichen und gegebenenfalls Trace-Ausrichtung ausschließlich mit dem Entwicklungsteil wählen; auf dem Testteil die **gleichen** Hypothesen und Fenster auswerten. Eine Regel, die nach Einsicht in den Testschlüssel geändert wird, ist wieder explorativ.
 3. Für jede Stufe getrennt berichten: Ist der richtige Bytewert in der Liste? Ist das richtige 32-Bit-Wort in der Liste? Welchen Rang hat es? Wie viele gemeinsame Spaltenkombinationen erreichen die Diagonale? Wie viele vollständige Schlüssel bleiben nach Inversion und Konsistenzprüfung? Diese Zahlen sind verschieden von „eindeutiger Schlüssel extrahiert“.
 4. Erst nach Speichern der blinden Ausgabe die getrennte Schlüsseldatei öffnen und die Ränge nachtragen. Die endgültigen Schlüsselkandidaten zusätzlich mit einem **nicht zur Kandidatenauswahl benutzten** Klartext/Chiffrat-Paar verifizieren. Kandidatenmenge, Zeitaufwand und Fehlstellen auch dann berichten, wenn kein vollständiger Schlüssel gefunden wird.
 
@@ -168,7 +201,9 @@ Im Paper die 4×4-Matrix, die gewählten Leakage-Punkte, die tatsächlichen Mess
 
 ## Reihenfolge ab heute
 
-1. **Als Erstes:** `attack/targets.md` mit den konkreten Instruktionen und möglichen Samples erstellen; dabei nur die vorhandene Firmware und alten Traces lesen. ChipWhisperer muss dafür nicht angeschlossen sein.
-2. **Danach:** Das synthetische Modell an den tatsächlich beobachtbaren Registerwert und die gewählte HW-Breite anpassen. Mehrere Kandidaten statt nur des besten weiterreichen.
-3. **Erst dann:** Pilot auf dem ChipWhisperer mit festem Counter `1` und zufälliger gespeicherter Nonce aufnehmen. Aufnahmelänge und Tracezahl aus den vorherigen Prüfungen ableiten.
-4. **Zum Schluss:** Regeln einfrieren, neue unabhängige Messreihe auswerten, Kandidaten verifizieren und das Paper schreiben.
+1. Zieloperationen und vorhandenes Zeitfenster prüfen und in `attack/targets.md` festhalten. Wenn alte Daten nicht ausreichen, bereits jetzt einen kleinen Piloten mit Counter `1`, neuen bekannten Nonces und festem Klartext aufnehmen.
+2. Modellbreite, Signalvorzeichen, öffentliche Vergleichsmodelle und zufällige Höchstwerte untersuchen. Spätere Stufen bei Bedarf mit bekannten Eingängen diagnostizieren und entsprechend kennzeichnen.
+3. Kandidatenlisten samt Überträgen prüfen, Aufwand messen und die vollständige Angriffskette verbinden. Größere Messreihen nach den Aufnahmebedingungen aus Schritt 4 aufnehmen.
+4. Regeln einfrieren, eine neue unabhängige Messreihe auswerten, Kandidaten verifizieren und das Paper schreiben.
+
+Ein Nonce-Reuse-Versuch bleibt optional. Seine CPA am letzten Klartext-XOR untersucht den Keystream und ist keine Voraussetzung für die geplante Schlüssel-CPA mit frischen Nonces.
