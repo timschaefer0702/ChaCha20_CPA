@@ -21,3 +21,6 @@ __pycache__/
 
 # --- Python venv ---
 .venv/
+
+# --- zu gross fuer GitHub (>100MB); lokal als Reserve ---
+chacha20_traces_20k.npz
