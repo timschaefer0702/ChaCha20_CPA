@@ -30,7 +30,7 @@ Diese Bestandsangaben bei weiterem Fortschritt aktualisieren; sie sind keine dau
 
 ## Fachliche Punkte, die erhalten bleiben müssen
 
-- K1 bis K8 werden einsbasiert bezeichnet; Zustandsindizes sind nullbasiert. Anfangsmatrix und Little-Endian-Interpretation explizit zuordnen.
+- Auf ausdrücklichen Nutzerwunsch verwendet `attack/PLAN.md` wie der PoC nullbasierte Schlüsselwörter `k0..k7` und Zustandsindizes `s0..s15`. Ältere Dokumente und die Referenzsimulation verwenden weiterhin K1..K8 einsbasiert; die Zuordnung `k_j = K(j+1) = s[4+j]` im Anfangszustand ausdrücklich beachten. Anfangsmatrix und Little-Endian-Interpretation explizit zuordnen.
 - Bei festem Schlüssel und Counter ist die erste Spalten-Quarterround über die Traces konstant. Der gesamte ChaCha-Block bleibt bei wechselnder Nonce nicht konstant. Pearson-Korrelation braucht variierende Vorhersagen; konstante Modelle als ungültig kennzeichnen.
 - Die diagonale Stufe hängt von den gemeinsamen Kandidaten der vorherigen Spalten ab. Falsche frühe Kandidaten und ein falsches späteres Modell sind getrennte Fehlerursachen.
 - Für U12 unterscheidet der Plan den XOR-Wert vor der Rotation vom folgenden rotierten Wert. Die vorhandene Simulation modelliert dort Byte-HW vor der Rotation. HW32 bleibt unter Rotation erhalten; Bytezuordnungen können sich ändern.
